@@ -63,6 +63,11 @@ li:first-child{border-top:0;padding-top:0}
 .rule li+li{margin-top:calc(var(--s)/4)}
 .rule li::before{content:"・";position:absolute;left:0}
 .rule .fine{margin:0;padding-top:calc(var(--s)/2);border-top:1px dashed #c3cbe6;color:var(--mute);font-size:14px}
+.side{display:grid;gap:var(--s)}
+.refund .amt{margin:0;font-size:clamp(28px,6vw,36px);line-height:1.1;font-weight:700;color:var(--brick);font-variant-numeric:tabular-nums;white-space:nowrap}
+.refund .amt.idle{color:var(--mute)}
+.refund .amtnote{margin:calc(var(--s)/2) 0 0;font-size:14px;color:var(--mute)}
+.refund .amtnote:empty{display:none}
 @media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){:root,:root[data-theme=light],:root[data-theme=dark]{--s:20px}form{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:6.5em minmax(0,1fr) 2em}}
 </style>
@@ -82,6 +87,7 @@ li:first-child{border-top:0;padding-top:0}
 
   <section id="out" aria-live="polite"></section>
   </div>
+  <div class="side">
   <aside class="rule" aria-labelledby="rt">
     <h2 id="rt">벌점 부여 기준</h2>
     <p>공통업무 및 지키미 출결을 기준으로 아래와 같이 벌점을 부여했습니다.</p>
@@ -95,6 +101,12 @@ li:first-child{border-top:0;padding-top:0}
     </dl>
     <p class="fine">벌점은 환급금 차등 산정에만 반영되며, 참여자 전원 환급 대상입니다.</p>
   </aside>
+  <section class="rule refund" aria-labelledby="ft" aria-live="polite">
+    <h2 id="ft">예상 환급금</h2>
+    <p class="amt" id="amt">–</p>
+    <p class="amtnote" id="amtnote">조회하면 본인의 예상 환급금이 여기에 표시돼요.</p>
+  </section>
+  </div>
   </div>
 </main>
 
@@ -122,7 +134,24 @@ async function lookup(sid, name) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 
+function setRefund(state, r) {
+  const amt = $('amt'), note = $('amtnote');
+  amt.className = 'amt' + (state === 'ok' && typeof r.r === 'number' ? '' : ' idle');
+  if (state === 'ok' && typeof r.r === 'number') {
+    amt.textContent = r.r.toLocaleString('ko-KR') + '원';
+    note.textContent = '';
+  } else if (state === 'ok') {
+    amt.textContent = '준비 중';
+    note.textContent = '환급금 정보는 아직 정리 중이에요.';
+  } else if (state === 'wait') {
+    amt.textContent = '–'; note.textContent = '확인 중…';
+  } else {
+    amt.textContent = '–'; note.textContent = '조회하면 본인의 예상 환급금이 여기에 표시돼요.';
+  }
+}
+
 function render(r, sid) {
+  setRefund('ok', r);
   const max = Math.max(3, ...r.s);
   const rows = r.s.map((v, k) =>
     `<div class="row${v ? '' : ' zero'}"><span>${CATS[k]}</span><div class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div><span class="n">${v}</span></div>`).join('');
@@ -153,13 +182,13 @@ $('f').addEventListener('submit', async e => {
   if (!window.crypto || !crypto.subtle) {
     msg.className = 'msg err'; msg.textContent = '이 브라우저에서는 조회할 수 없어요. 최신 브라우저로 열어 주세요.'; return;
   }
-  $('go').disabled = true; msg.textContent = '확인 중…'; $('out').innerHTML = '';
+  $('go').disabled = true; msg.textContent = '확인 중…'; $('out').innerHTML = ''; setRefund('wait');
   try {
     const r = await lookup(sid, name);
     if (r) { msg.textContent = ''; render(r, sid.replace(/\D/g, '')); }
-    else { msg.className = 'msg err'; msg.textContent = '일치하는 기록이 없어요. 학번과 이름을 다시 확인해 주세요.'; }
+    else { setRefund('idle'); msg.className = 'msg err'; msg.textContent = '일치하는 기록이 없어요. 학번과 이름을 다시 확인해 주세요.'; }
   } catch (err) {
-    msg.className = 'msg err'; msg.textContent = '조회 중 문제가 생겼어요. 다시 시도해 주세요.';
+    setRefund('idle'); msg.className = 'msg err'; msg.textContent = '조회 중 문제가 생겼어요. 다시 시도해 주세요.';
   } finally { $('go').disabled = false; }
 });
 }
